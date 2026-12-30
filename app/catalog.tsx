@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Detail } from "@/lib/titles";
+import type { Detail, Universe } from "@/lib/titles";
 import Timeline from "./timeline";
 import { backdrop } from "./backdrop";
 import Notes, { clock, type Track } from "./notes";
@@ -15,17 +15,21 @@ const icons = {
 const Icon = ({ n }: { n: keyof typeof icons }) => (
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={icons[n]} /></svg>
 );
-const tabs = [["movie", "Film"], ["tv", "Series"], ["list", "Checklist"]] as const;
+const tabs = [["marvel", "Marvel Universe"], ["xmen", "X-Men Universe"], ["list", "Checklist"]] as const;
+const types = [["all", "Semua"], ["movie", "Film"], ["tv", "Series"]] as const;
+const orders = [["year", "Tahun rilis"], ["story", "Latar cerita"]] as const;
+const universes = [["marvel", "Marvel"], ["xmen", "X-Men"]] as const;
 type Tab = (typeof tabs)[number][0];
 
 export default function Catalog({ items }: { items: Detail[] }) {
-  const [tab, setTab] = useState<Tab>("movie");
+  const [tab, setTab] = useState<Tab>("marvel");
   const [year, setYear] = useState("");
   const [story, setStory] = useState("");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<"year" | "story">("year");
   const [status, setStatus] = useState("all");
   const [type, setType] = useState("all");
+  const [listUni, setListUni] = useState<Universe>("marvel");
   const [seen, setSeen] = useState<string[]>([]);
   const [open, setOpen] = useState<Detail | null>(null);
   const [track, setTrack] = useState<Record<string, Track>>({});
@@ -48,10 +52,11 @@ export default function Catalog({ items }: { items: Detail[] }) {
   const navRef = useRef<HTMLElement>(null);
   const upRef = useRef<HTMLButtonElement>(null);
   const lastY = useRef(0);
-  const memory = useRef<Partial<Record<Tab, { y: number; year: string; story: string }>>>({});
+  const memory = useRef<Partial<Record<Tab, { y: number; year: string; story: string; type: string }>>>({});
   const switchTab = (k: Tab) => {
     if (k === tab) return;
-    memory.current[tab] = { y: scrollY, year, story };
+    memory.current[tab] = { y: scrollY, year, story, type };
+    setType(memory.current[k]?.type ?? "all");
     setYear(memory.current[k]?.year ?? "");
     setStory(memory.current[k]?.story ?? "");
     setTab(k);
@@ -106,7 +111,10 @@ export default function Catalog({ items }: { items: Detail[] }) {
     try { localStorage.setItem("theme", next); } catch {}
   };
 
-  const pool = items.filter((i) => tab === "list" ? type === "all" || i.kind === type : i.kind === tab);
+  const uni: Universe = tab === "list" ? listUni : tab;
+  const inUni = items.filter((i) => i.u.includes(uni));
+  const pool = inUni.filter((i) => type === "all" || i.kind === type);
+  const pickType = (k: string) => { setType(k); setYear(""); setStory(""); };
   const years = (k: "year" | "story") => [...new Set(pool.map((i) => i[k]))].sort((a, b) => a - b);
   const shown = useMemo(() => pool
     .filter((i) => (!year || i.year === +year) && (!story || i.story === +story))
@@ -114,8 +122,7 @@ export default function Catalog({ items }: { items: Detail[] }) {
     .filter((i) => tab !== "list" || status === "all" || (status === "watching" ? !!track[i.id]?.watching
       : status === "seen" ? seen.includes(i.id) : !seen.includes(i.id) && !track[i.id]?.watching))
     .sort((a, b) => a[sort] - b[sort]),
-    [items, tab, type, year, story, query, status, sort, seen, track]); // eslint-disable-line react-hooks/exhaustive-deps
-  const done = items.filter((i) => seen.includes(i.id)).length;
+    [items, tab, type, listUni, year, story, query, status, sort, seen, track]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>
@@ -127,12 +134,42 @@ export default function Catalog({ items }: { items: Detail[] }) {
         <h1>Semua aksi, <em>satu rak komik</em></h1>
         <p>Jelajahi film dan series, tonton trailernya, lalu tandai yang sudah kamu tonton.</p>
       </header>
-      <main>
+      <main data-u={uni}>
         <nav className="tabs" ref={navRef}>
           {tabs.map(([k, label]) => (
-            <button key={k} className={`btn ${tab === k ? "on" : ""}`} onClick={() => switchTab(k)}>{label}</button>
+            <button key={k} className={`btn ${k} ${tab === k ? "on" : ""}`} aria-pressed={tab === k} onClick={() => switchTab(k)}>{label}</button>
           ))}
         </nav>
+        {tab === "list" && (
+          <div className="unis" role="group" aria-label="Semesta">
+            {universes.map(([k, label]) => {
+              const all = items.filter((i) => i.u.includes(k));
+              const done = all.filter((i) => seen.includes(i.id)).length;
+              return (
+                <button key={k} className={`btn uni ${k} ${listUni === k ? "on" : ""}`} aria-pressed={listUni === k}
+                  onClick={() => { setListUni(k); pickType("all"); }}>
+                  <strong>{label}</strong>
+                  <span>{done} dari {all.length} ditonton</span>
+                  <span className="bar"><i style={{ width: `${(done / all.length) * 100}%` }} /></span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <div className="switches">
+          <div className="pills" role="group" aria-label="Jenis">
+            {types.map(([k, label]) => (
+              <button key={k} className={type === k ? "on" : ""} aria-pressed={type === k} onClick={() => pickType(k)}>
+                {label} <small>{inUni.filter((i) => k === "all" || i.kind === k).length}</small>
+              </button>
+            ))}
+          </div>
+          <div className="pills" role="group" aria-label={tab === "list" ? "Urutan" : "Timeline"}>
+            {orders.map(([k, label]) => (
+              <button key={k} className={sort === k ? "on" : ""} aria-pressed={sort === k} onClick={() => setSort(k)}>{label}</button>
+            ))}
+          </div>
+        </div>
         <div className="filters">
           <input placeholder="Cari judul" aria-label="Cari judul" value={query} onChange={(e) => setQuery(e.target.value)} />
           <select aria-label="Tahun rilis" value={year} onChange={(e) => setYear(e.target.value)}>
@@ -143,18 +180,8 @@ export default function Catalog({ items }: { items: Detail[] }) {
             <option value="">Semua tahun cerita</option>
             {years("story").map((y) => <option key={y}>{y}</option>)}
           </select>
-          <select aria-label="Urutan" value={sort} onChange={(e) => setSort(e.target.value as "year" | "story")}>
-            <option value="year">Urut rilis</option>
-            <option value="story">Urut cerita</option>
-          </select>
-          {tab === "list" && (
-            <select aria-label="Jenis" value={type} onChange={(e) => { setType(e.target.value); setYear(""); setStory(""); }}>
-              <option value="all">Film dan series</option>
-              <option value="movie">Film saja</option>
-              <option value="tv">Series saja</option>
-            </select>
-          )}
         </div>
+        {uni === "xmen" && sort === "story" && <p className="note">Tahun latar X-Men adalah perkiraan, karena garis waktu filmnya tidak selalu konsisten.</p>}
         {tab === "list" && (
           <div className="filters">
             {([["all", "Semua"], ["watching", "Sedang ditonton"], ["seen", "Sudah"], ["unseen", "Belum"]] as const).map(([k, label]) => (
@@ -162,17 +189,11 @@ export default function Catalog({ items }: { items: Detail[] }) {
             ))}
           </div>
         )}
-        {tab === "list" && (
-          <div className="progress">
-            <b>{done} dari {items.length} sudah ditonton</b>
-            <div className="bar"><i style={{ width: `${(done / items.length) * 100}%` }} /></div>
-          </div>
-        )}
         {shown.length === 0 && <p className="empty">Tidak ada judul yang cocok. Coba ubah filternya.</p>}
         {tab !== "list" ? (
-          <Timeline key={tab + year + story + sort + query} items={shown} by={sort} seen={seen} onOpen={setOpen} onToggle={toggle} />
+          <Timeline key={tab + type + year + story + sort + query} items={shown} by={sort} seen={seen} onOpen={setOpen} onToggle={toggle} />
         ) : (
-        <ul className="grid" key={type + year + story + sort + status}>
+        <ul className="grid" key={listUni + type + year + story + sort + status}>
           {shown.map((i, n) => {
             const watched = seen.includes(i.id);
             return (
@@ -230,7 +251,7 @@ export default function Catalog({ items }: { items: Detail[] }) {
               <a className="btn on" target="_blank" rel="noreferrer" href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${open.name} ${open.year} official trailer`)}`}><Icon n="play" />Cari trailer di YouTube</a>
             )}
             <p className="meta">
-              <span>{open.kind === "movie" ? "Film" : "Series"}</span><span>Fase {open.phase}</span>
+              <span>{open.kind === "movie" ? "Film" : "Series"}</span>{open.phase > 0 && <span>Fase {open.phase}</span>}
               <span>Rilis {open.date || open.year}</span><span>Latar sekitar {open.story}</span>
               {open.rating && <span>Skor {open.rating.toFixed(1)}</span>}
             </p>

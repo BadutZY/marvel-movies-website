@@ -11,7 +11,11 @@ export async function withDetail(t: Title): Promise<Detail> {
   if (!process.env.TMDB_API_KEY) return t;
   try {
     const yearKey = t.kind === "movie" ? "primary_release_year" : "first_air_date_year";
-    const hit = (await get(`/search/${t.kind}`, { query: t.name, [yearKey]: String(t.year) })).results[0];
+    const query = t.q ?? t.name;
+    let hit = (await get(`/search/${t.kind}`, { query, [yearKey]: String(t.year) })).results[0];
+    // Cadangan: tanpa tahun, tetapi judulnya harus sama persis
+    hit ??= (await get(`/search/${t.kind}`, { query })).results.find(
+      (r: { title?: string; name?: string }) => (r.title ?? r.name)?.toLowerCase() === query.toLowerCase());
     if (!hit) return t;
     const videos = (await get(`/${t.kind}/${hit.id}/videos`, {})).results as { site: string; type: string; key: string }[];
     const yt = videos.filter((v) => v.site === "YouTube");

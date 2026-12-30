@@ -5,7 +5,7 @@ import type { Detail } from "@/lib/titles";
 // Kalimat pertama saja, dipotong per kata tanpa tanda titik tiga
 const short = (i: Detail) => {
   const first = i.overview?.split(". ")[0];
-  if (!first) return `${i.kind === "movie" ? "Film" : "Series"} Fase ${i.phase}, berlatar sekitar tahun ${i.story}.`;
+  if (!first) return `${i.kind === "movie" ? "Film" : "Series"} ${i.phase ? `Fase ${i.phase}` : "X-Men"}, berlatar sekitar tahun ${i.story}.`;
   const words = first.replace(/\.+$/, "").split(" ");
   return words.slice(0, 22).join(" ") + (words.length > 22 ? "" : ".");
 };
